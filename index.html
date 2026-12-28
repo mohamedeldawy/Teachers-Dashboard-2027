@@ -134,7 +134,14 @@
                 <p class="mb-0 small text-warning">Quality Control & Performance Tracking</p>
             </div>
         </div>
-        <button class="btn btn-sm btn-outline-warning" onclick="$('#manualSyncBox').slideToggle()">Sync Data Manually</button>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <label for="termSelector" class="small fw-bold text-warning mb-0">Academic Term</label>
+            <select id="termSelector" class="form-select form-select-sm" style="width: 150px;">
+                <option value="Teachers-T1">T1 — Term 1</option>
+                <option value="Teachers-T2">T2 — Term 2</option>
+            </select>
+            <span id="autoSyncStatus" class="badge bg-success">Auto-sync · 60 sec</span>
+        </div>
     </div>
 </div>
 
@@ -200,16 +207,43 @@
 
 <script>
     const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ_Kgkbr1AriHTKkh4q_UFsnZ7dsjY_jmsHnUCAZntKeweqzghGHyhCnXzc64R9QCaiT_yklgUCYRGj/pub?output=csv';
+    const AUTO_SYNC_INTERVAL_MS = 60_000;
+    let isSheetLoading = false;
 
-    $(document).ready(() => {
-        Papa.parse(SHEET_URL, {
+    function loadSelectedTermSheet(showLoader = false) {
+        if (isSheetLoading) return;
+        isSheetLoading = true;
+        const selectedSheet = $("#termSelector").val() || "Teachers-T1";
+        const sheetUrl = SHEET_URL + "&sheet=" + encodeURIComponent(selectedSheet);
+        $("#autoSyncStatus").removeClass("bg-success bg-danger").addClass("bg-warning text-dark").text("Updating…");
+        if (showLoader) $("#loader").show();
+
+        Papa.parse(sheetUrl, {
             download: true, header: true, skipEmptyLines: true,
-            complete: (results) => renderTable(results.data),
+            complete: (results) => {
+                isSheetLoading = false;
+                if (results.errors && results.errors.length && !results.data.length) {
+                    $("#autoSyncStatus").removeClass("bg-warning text-dark").addClass("bg-danger").text("Sync error");
+                    $("#loader").html('<div class="alert alert-warning">Could not load the selected term sheet. Check that the spreadsheet is published and the tab name is correct.</div>');
+                    return;
+                }
+                renderTable(results.data);
+                $("#autoSyncStatus").removeClass("bg-warning text-dark bg-danger").addClass("bg-success").text("Auto-sync · 60 sec");
+            },
             error: () => {
-                $("#loader").html('<div class="alert alert-warning">Automatic sync failed. Please use "Sync Data Manually" button above.</div>');
-                $("#manualSyncBox").show();
+                isSheetLoading = false;
+                $("#autoSyncStatus").removeClass("bg-warning text-dark bg-success").addClass("bg-danger").text("Sync error");
+                $("#loader").html('<div class="alert alert-warning">Automatic connection to Google Sheets failed. Please verify publishing access.</div>');
             }
         });
+    }
+
+    $(document).ready(() => {
+        $("#termSelector").on("change", () => loadSelectedTermSheet(true));
+        loadSelectedTermSheet(true);
+        window.setInterval(() => {
+            if (document.visibilityState === "visible") loadSelectedTermSheet(false);
+        }, AUTO_SYNC_INTERVAL_MS);
     });
 
     // Requirement 5: Distinct colors for each Academic Grade
