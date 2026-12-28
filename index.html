@@ -35,6 +35,66 @@
 
         .logo-img { max-height: 60px; margin-right: 20px; }
 
+        .term-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .term-switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px;
+            border: 1px solid rgba(255,255,255,.2);
+            border-radius: 12px;
+            background: rgba(255,255,255,.09);
+        }
+        .term-switch button {
+            border: 0;
+            border-radius: 9px;
+            padding: 9px 15px;
+            color: rgba(255,255,255,.78);
+            background: transparent;
+            font: inherit;
+            font-size: .82rem;
+            font-weight: 700;
+            transition: all .18s ease;
+            white-space: nowrap;
+        }
+        .term-switch button:hover { color: #fff; background: rgba(255,255,255,.1); }
+        .term-switch button.active {
+            color: var(--elkheta-dark);
+            background: var(--elkheta-yellow);
+            box-shadow: 0 2px 7px rgba(0,0,0,.16);
+        }
+        .refresh-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border: 1px solid var(--elkheta-yellow);
+            border-radius: 10px;
+            padding: 9px 14px;
+            color: var(--elkheta-dark);
+            background: var(--elkheta-yellow);
+            font-size: .82rem;
+            font-weight: 800;
+            transition: transform .18s ease, opacity .18s ease;
+            white-space: nowrap;
+        }
+        .refresh-button:hover { transform: translateY(-1px); }
+        .refresh-icon.is-spinning { animation: refresh-spin .8s linear infinite; }
+        @keyframes refresh-spin { to { transform: rotate(360deg); } }
+        .refresh-button:disabled { opacity: .65; cursor: wait; transform: none; }
+        .refresh-icon { display: inline-block; font-size: 1rem; line-height: 1; }
+        @media (max-width: 767px) {
+            .header-brand { padding: 14px 16px; }
+            .header-brand .container-fluid { align-items: flex-start !important; gap: 14px; flex-direction: column; }
+            .term-toolbar { width: 100%; justify-content: space-between; }
+            .term-switch button { padding: 8px 11px; }
+        }
+
         /* Filter Section */
         .filter-section {
             background: white;
@@ -134,13 +194,20 @@
                 <p class="mb-0 small text-warning">Quality Control & Performance Tracking</p>
             </div>
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <label for="termSelector" class="small fw-bold text-warning mb-0">Academic Term</label>
-            <select id="termSelector" class="form-select form-select-sm" style="width: 150px;">
-                <option value="Teachers-T1">T1 — Term 1</option>
-                <option value="Teachers-T2">T2 — Term 2</option>
+        <div class="term-toolbar">
+            <div class="term-switch" role="group" aria-label="Choose academic term">
+                <button type="button" class="active" data-term="Teachers-T1" aria-pressed="true">Term 1</button>
+                <button type="button" data-term="Teachers-T2" aria-pressed="false">Term 2</button>
+            </div>
+            <select id="termSelector" class="d-none" aria-hidden="true" tabindex="-1">
+                <option value="Teachers-T1">Term 1</option>
+                <option value="Teachers-T2">Term 2</option>
             </select>
-            <span id="autoSyncStatus" class="badge bg-success">Auto-sync · 60 sec</span>
+            <button type="button" id="refreshDashboardBtn" class="refresh-button">
+                <span class="refresh-icon" aria-hidden="true">↻</span>
+                <span>Refresh Data</span>
+            </button>
+            <span id="autoSyncStatus" class="badge bg-secondary">Ready</span>
         </div>
     </div>
 </div>
@@ -234,39 +301,50 @@
         const sheetUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${config.gid}`;
 
         updateTermColumnHeaders(selectedSheet);
-        $("#autoSyncStatus").removeClass("bg-success bg-danger").addClass("bg-warning text-dark").text("Updating…");
+        $("#autoSyncStatus").removeClass("bg-success bg-danger bg-secondary").addClass("bg-warning text-dark").text("Refreshing…");
+        $("#refreshDashboardBtn").prop("disabled", true).find(".refresh-icon").addClass("is-spinning");
         if (showLoader) $("#loader").show();
 
         Papa.parse(sheetUrl, {
             download: true, header: true, skipEmptyLines: true,
             complete: (results) => {
                 if (requestId !== latestLoadRequest) return;
+                $("#refreshDashboardBtn").prop("disabled", false).find(".refresh-icon").removeClass("is-spinning");
                 const expectedHeaders = config.headers;
                 const actualHeaders = results.meta && results.meta.fields ? results.meta.fields.map(h => String(h).trim()) : [];
                 const headersMatch = expectedHeaders.every((header, index) => actualHeaders[index] === header);
                 if (results.errors?.length || !headersMatch || !results.data?.length) {
-                    $("#autoSyncStatus").removeClass("bg-warning text-dark bg-success").addClass("bg-danger").text("Sync error");
+                    $("#autoSyncStatus").removeClass("bg-warning text-dark bg-success bg-secondary").addClass("bg-danger").text("Refresh failed");
                     $("#loader").html('<div class="alert alert-warning">Could not load the selected term tab. Verify that this Google Sheet is accessible to viewers and that the selected tab contains the expected columns.</div>').show();
                     $("#mainTable").hide();
                     return;
                 }
                 renderTable(results.data, selectedSheet);
-                $("#autoSyncStatus").removeClass("bg-warning text-dark bg-danger").addClass("bg-success").text("Auto-sync · 60 sec");
+                $("#autoSyncStatus").removeClass("bg-warning text-dark bg-danger").addClass("bg-success").text("Up to date");
             },
             error: () => {
                 if (requestId !== latestLoadRequest) return;
-                $("#autoSyncStatus").removeClass("bg-warning text-dark bg-success").addClass("bg-danger").text("Sync error");
+                $("#refreshDashboardBtn").prop("disabled", false).find(".refresh-icon").removeClass("is-spinning");
+                $("#autoSyncStatus").removeClass("bg-warning text-dark bg-success bg-secondary").addClass("bg-danger").text("Refresh failed");
                 $("#loader").html('<div class="alert alert-warning">Automatic connection to Google Sheets failed. Please verify that the spreadsheet is shared with viewer access.</div>').show();
             }
         });
     }
 
     $(document).ready(() => {
-        $("#termSelector").on("change", () => loadSelectedTermSheet(true));
+        $(".term-switch button").on("click", function () {
+            const selectedTerm = $(this).data("term");
+            if ($("#termSelector").val() === selectedTerm) return;
+            $("#termSelector").val(selectedTerm);
+            $(".term-switch button").removeClass("active").attr("aria-pressed", "false");
+            $(this).addClass("active").attr("aria-pressed", "true");
+            loadSelectedTermSheet(true);
+        });
+
+        $("#refreshDashboardBtn").on("click", () => loadSelectedTermSheet(false));
+
+        // Load once when the dashboard opens. Further updates happen only on manual refresh.
         loadSelectedTermSheet(true);
-        window.setInterval(() => {
-            if (document.visibilityState === "visible") loadSelectedTermSheet(false);
-        }, AUTO_SYNC_INTERVAL_MS);
     });
 
     // Requirement 5: Distinct colors for each Academic Grade
