@@ -394,6 +394,17 @@
         return value == null ? "" : String(value).trim();
     }
 
+    // Treat visually identical status labels as one value, even when the source
+    // contains different capitalization, non-breaking spaces, or extra spaces.
+    function normalizeStatusValue(value) {
+        return getCellText(value)
+            .replace(/[\u200B-\u200D\uFEFF]/g, "")
+            .replace(/\u00A0/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toLocaleLowerCase();
+    }
+
     function getSafeHttpUrl(value) {
         const text = getCellText(value);
         if (!text) return "";
@@ -473,9 +484,12 @@
                 { orderable: false, targets: [1, 2, 3, 4, 5, 6] },
                 {
                     targets: [0, 3],
-                    render: function(data, type, row) {
+                    render: function(data, type, row, meta) {
                         if (type === 'filter' || type === 'sort' || type === 'type') {
-                            return $('<div>').html(data).text().trim();
+                            const plainText = $('<div>').html(data).text().trim();
+                            return type === 'filter' && meta.col === 3
+                                ? normalizeStatusValue(plainText)
+                                : plainText;
                         }
                         return data; // keep the styled HTML for the actual display
                     }
@@ -562,18 +576,27 @@
         // Status Filter Setup (column 3, use stripped 'filter' type data via the render function above)
         {
             const options = $('#statusFilterOptions').empty();
-            const uniqueStatuses = getUniqueColumnValues(3).sort();
-            uniqueStatuses.forEach((status, index) => {
+            const statusByNormalizedValue = new Map();
+            getUniqueColumnValues(3).forEach(status => {
+                const normalized = normalizeStatusValue(status);
+                if (normalized && !statusByNormalizedValue.has(normalized)) {
+                    statusByNormalizedValue.set(normalized, status);
+                }
+            });
+            const uniqueStatuses = [...statusByNormalizedValue.entries()]
+                .sort((a, b) => a[1].localeCompare(b[1]));
+
+            uniqueStatuses.forEach(([normalizedStatus, displayStatus], index) => {
                 const id = `statusFilterOption${index}`;
                 const checkbox = $('<input>', {
                     class: 'form-check-input status-filter-option',
                     type: 'checkbox',
                     id
-                }).val(status);
+                }).val(normalizedStatus);
                 const label = $('<label>', {
                     class: 'form-check-label',
                     for: id
-                }).text(status);
+                }).text(displayStatus);
                 options.append($('<div>', { class: 'form-check py-1' }).append(checkbox, label));
             });
 
