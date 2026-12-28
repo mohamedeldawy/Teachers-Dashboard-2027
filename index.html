@@ -363,13 +363,15 @@
 
     // Requirement 6: Exact colors for Status column
     function getStatusStyle(status) {
-        const s = String(status).trim().toLowerCase();
-        if (s.includes('as it is')) return 'background-color: #0d6efd; color: #ffffff;';      // Blue
+        // Normalize hidden characters and inconsistent whitespace from Google Sheets
+        // so "As it is" always receives the same blue style.
+        const s = normalizeStatusValue(status);
+        if (s.includes('as it is')) return 'background-color: #0d6efd !important; color: #ffffff !important;'; // Blue
         if (s.includes('finetune') || s.includes('fine tune')) return 'background-color: #0dcaf0; color: #000000;'; // Sky Blue
-        if (s.includes('new hire')) return 'background-color: #198754; color: #ffffff;';      // Green
-        if (s.includes('new course')) return 'background-color: #6f42c1; color: #ffffff;';    // Purple
-        if (s.includes('reshoot')) return 'background-color: #fd7e14; color: #ffffff;';       // Orange
-        if (s.includes('terminate')) return 'background-color: #dc3545; color: #ffffff;';     // Red
+        if (s.includes('new hire')) return 'background-color: #198754; color: #ffffff;'; // Green
+        if (s.includes('new course')) return 'background-color: #6f42c1; color: #ffffff;'; // Purple
+        if (s.includes('reshoot')) return 'background-color: #fd7e14; color: #ffffff;'; // Orange
+        if (s.includes('terminate')) return 'background-color: #dc3545; color: #ffffff;'; // Red
         return 'background-color: #6c757d; color: #ffffff;';
     }
 
