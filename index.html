@@ -184,13 +184,13 @@
         <table id="mainTable" class="table align-middle w-100" style="display:none;">
             <thead>
                 <tr>
-                    <th>Academic Grade</th>
-                    <th>Subject</th>
-                    <th>Teacher Name</th>
-                    <th>Status</th>
-                    <th>Plan 2025-2026</th>
-                    <th>Plan 2026-2027</th>
-                    <th>Curriculum Analysis</th>
+                    <th>Grades</th>
+                    <th>Subjects</th>
+                    <th>teachers</th>
+                    <th>STATUS</th>
+                    <th>Plan 2025-2026-T1</th>
+                    <th>Plan 2026-2027-T1</th>
+                    <th>Curriculum Analysis-T1</th>
                 </tr>
             </thead>
             <tbody id="tableBody"></tbody>
@@ -206,34 +206,57 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
 
 <script>
-    const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ_Kgkbr1AriHTKkh4q_UFsnZ7dsjY_jmsHnUCAZntKeweqzghGHyhCnXzc64R9QCaiT_yklgUCYRGj/pub?output=csv';
+    const SPREADSHEET_ID = "1H8ZGdutwkSTo8Q6JI-6zdAU9fZdZj9valGc8fMGlEEM";
+    const TERM_SHEETS = {
+        "Teachers-T1": {
+            gid: "0",
+            headers: ["Grades", "Subjects", "teachers", "STATUS", "Plan 2025-2026-T1", "Plan 2026-2027-T1", "Curriculum Analysis-T1"]
+        },
+        "Teachers-T2": {
+            gid: "262511916",
+            headers: ["Grades", "Subjects", "teachers", "STATUS", "Plan 2025-2026-T2", "Plan 2026-2027-T2", "Curriculum Analysis-T2"]
+        }
+    };
     const AUTO_SYNC_INTERVAL_MS = 60_000;
-    let isSheetLoading = false;
+    let latestLoadRequest = 0;
+
+    function updateTermColumnHeaders(term) {
+        const config = TERM_SHEETS[term] || TERM_SHEETS["Teachers-T1"];
+        $("#mainTable thead th").each((index, th) => {
+            $(th).text(config.headers[index] || "");
+        });
+    }
 
     function loadSelectedTermSheet(showLoader = false) {
-        if (isSheetLoading) return;
-        isSheetLoading = true;
         const selectedSheet = $("#termSelector").val() || "Teachers-T1";
-        const sheetUrl = SHEET_URL + "&sheet=" + encodeURIComponent(selectedSheet);
+        const config = TERM_SHEETS[selectedSheet] || TERM_SHEETS["Teachers-T1"];
+        const requestId = ++latestLoadRequest;
+        const sheetUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${config.gid}`;
+
+        updateTermColumnHeaders(selectedSheet);
         $("#autoSyncStatus").removeClass("bg-success bg-danger").addClass("bg-warning text-dark").text("Updating…");
         if (showLoader) $("#loader").show();
 
         Papa.parse(sheetUrl, {
             download: true, header: true, skipEmptyLines: true,
             complete: (results) => {
-                isSheetLoading = false;
-                if (results.errors && results.errors.length && !results.data.length) {
-                    $("#autoSyncStatus").removeClass("bg-warning text-dark").addClass("bg-danger").text("Sync error");
-                    $("#loader").html('<div class="alert alert-warning">Could not load the selected term sheet. Check that the spreadsheet is published and the tab name is correct.</div>');
+                if (requestId !== latestLoadRequest) return;
+                const expectedHeaders = config.headers;
+                const actualHeaders = results.meta && results.meta.fields ? results.meta.fields.map(h => String(h).trim()) : [];
+                const headersMatch = expectedHeaders.every((header, index) => actualHeaders[index] === header);
+                if (results.errors?.length || !headersMatch || !results.data?.length) {
+                    $("#autoSyncStatus").removeClass("bg-warning text-dark bg-success").addClass("bg-danger").text("Sync error");
+                    $("#loader").html('<div class="alert alert-warning">Could not load the selected term tab. Verify that this Google Sheet is accessible to viewers and that the selected tab contains the expected columns.</div>').show();
+                    $("#mainTable").hide();
                     return;
                 }
-                renderTable(results.data);
+                renderTable(results.data, selectedSheet);
                 $("#autoSyncStatus").removeClass("bg-warning text-dark bg-danger").addClass("bg-success").text("Auto-sync · 60 sec");
             },
             error: () => {
-                isSheetLoading = false;
+                if (requestId !== latestLoadRequest) return;
                 $("#autoSyncStatus").removeClass("bg-warning text-dark bg-success").addClass("bg-danger").text("Sync error");
-                $("#loader").html('<div class="alert alert-warning">Automatic connection to Google Sheets failed. Please verify publishing access.</div>');
+                $("#loader").html('<div class="alert alert-warning">Automatic connection to Google Sheets failed. Please verify that the spreadsheet is shared with viewer access.</div>').show();
             }
         });
     }
@@ -283,7 +306,7 @@
                     alert(`Could not read the pasted CSV: ${results.errors[0].message}`);
                     return;
                 }
-                renderTable(results.data);
+                renderTable(results.data, $("#termSelector").val() || "Teachers-T1");
                 $("#manualSyncBox").slideUp();
             }
         });
@@ -305,7 +328,8 @@
         }
     }
 
-    function renderTable(data) {
+    function renderTable(data, term = ($("#termSelector").val() || "Teachers-T1")) {
+        updateTermColumnHeaders(term);
         if ($.fn.DataTable.isDataTable('#mainTable')) { $('#mainTable').DataTable().destroy(); }
         $("#loader").hide(); $("#mainTable").show();
         const tbody = $("#tableBody").empty();
